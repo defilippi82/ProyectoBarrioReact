@@ -144,17 +144,46 @@ export const Administracion = () => {
     fetchData();
   }, [userData]);
 
-  // 2. MÉTRICAS Y FEED DE ACTIVIDAD RECIENTE
+ // 2. MÉTRICAS ALINEADAS CON SEGURIDAD (CONTEO DIARIO)
   const metricas = useMemo(() => {
-    const adentroCount = invitados.filter(
-      inv => inv.estado === 'adentro' || inv.ingresado === true
+    const hoy = new Date();
+
+    const esHoy = (valorFecha) => {
+      if (!valorFecha) return false;
+      const fecha = valorFecha?.toDate ? valorFecha.toDate() : new Date(valorFecha);
+      if (isNaN(fecha.getTime())) return false;
+      return (
+        fecha.getDate() === hoy.getDate() &&
+        fecha.getMonth() === hoy.getMonth() &&
+        fecha.getFullYear() === hoy.getFullYear()
+      );
+    };
+
+    const enEspera = invitados.filter(
+      (i) => !i.ingresado && i.estado !== 'retirado' && i.estado !== 'ingresado'
     ).length;
 
-    const mensajesSinLeer = mensajes.filter(m => m.leido === false || m.estado === 'pendiente').length;
+    const adentroAhora = invitados.filter(
+      (i) => i.estado === 'ingresado' || i.estado === 'adentro'
+    ).length;
+
+    const ingresaronHoy = invitados.filter((i) =>
+      esHoy(i.fechaIngreso || i.FechaIngreso)
+    ).length;
+
+    const salieronHoy = invitados.filter((i) =>
+      esHoy(i.fechaSalida || i.FechaSalida)
+    ).length;
+
+    const mensajesSinLeer = mensajes.filter(
+      (m) => m.leido === false || m.estado === 'pendiente'
+    ).length;
 
     return {
-      invitadosAdentro: adentroCount,
-      totalInvitados: invitados.length,
+      enEspera,
+      adentroAhora,
+      ingresaronHoy,
+      salieronHoy,
       mensajesSinLeer
     };
   }, [invitados, mensajes]);
@@ -281,7 +310,7 @@ export const Administracion = () => {
     return (
       <div className="d-flex flex-column justify-content-center align-items-center" style={{ height: '70vh' }}>
         <Spinner animation="border" variant="primary" />
-        <span className="mt-3 text-muted fw-bold">Cargando Dashboard Ejecutivo...</span>
+        <span className="mt-3 text-muted fw-bold">Cargando Panel Administración...</span>
       </div>
     );
   }
@@ -297,7 +326,7 @@ export const Administracion = () => {
       <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
         <div>
           <Badge bg="primary" className="mb-1 text-uppercase">{barrioIdSeguro}</Badge>
-          <h2 className="fw-bold mb-0">Dashboard Ejecutivo</h2>
+          <h2 className="fw-bold mb-0">Panel Administración</h2>
           <small className="text-muted">Indicadores de usuarios, accesos, reservas, novedades y comunidad</small>
         </div>
         <Stack direction="horizontal" gap={2}>
@@ -331,17 +360,22 @@ export const Administracion = () => {
           </Card>
         </Col>
 
+        {/* KPI 2: Visitas (Misma lógica que Guardia) */}
         <Col xs={12} sm={6} lg={4} xl={2}>
           <Card className="h-100 shadow-sm border-0 bg-dark text-white">
             <Card.Body>
               <div className="d-flex justify-content-between align-items-center mb-2">
-                <small className="text-secondary text-uppercase fw-bold">Invitados</small>
+                <small className="text-secondary text-uppercase fw-bold">En Predio</small>
                 <FontAwesomeIcon icon={faCarSide} className="text-info" />
               </div>
-              <h3 className="fw-bold mb-1">{metricas.invitadosAdentro}</h3>
-              <small className="text-info d-block" style={{ fontSize: '0.75rem' }}>
-                Adentro ({metricas.totalInvitados} total)
-              </small>
+              <h3 className="fw-bold mb-1">
+                {metricas.adentroAhora}{' '}
+                <small className="fs-6 text-secondary">/ {metricas.enEspera} esp.</small>
+              </h3>
+              <div className="d-flex justify-content-between" style={{ fontSize: '0.73rem' }}>
+                <span className="text-success">↓ {metricas.ingresaronHoy} hoy</span>
+                <span className="text-warning">↑ {metricas.salieronHoy} sal.</span>
+              </div>
             </Card.Body>
           </Card>
         </Col>
