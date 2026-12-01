@@ -7,24 +7,29 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      includeAssets: ['favicon.ico', 'icon-192x192.png', 'icon-512x512.png'],
       manifest: {
         name: "App Portal Barrios",
         short_name: "Portal-Barrios",
-        description: 'Aplicación para gestión de barrios cerrados',
+        description: 'Aplicación para gestión integral de barrios cerrados y consorcios',
         start_url: '/',
+        scope: '/',
         display: "standalone",
-        background_color: "#ffffff",
-        theme_color: "#000000",
+        orientation: "portrait-primary",
+        background_color: "#f8fafc",
+        theme_color: "#2c3e50",
         icons: [
           {
             src: "icon-192x192.png",
             sizes: "192x192",
-            type: "image/png"
+            type: "image/png",
+            purpose: "any maskable"
           },
           {
             src: "icon-512x512.png",
             sizes: "512x512",
-            type: "image/png"
+            type: "image/png",
+            purpose: "any maskable"
           }
         ],
         screenshots: [
@@ -41,6 +46,10 @@ export default defineConfig({
         ]
       },
       workbox: {
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg}'],
         globIgnores: ['**/node_modules/**/*', 'sw.js', 'workbox-*.js']
       }

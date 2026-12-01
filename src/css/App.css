@@ -1,15 +1,15 @@
-/* src/App.css - Configuración Dinámica y Responsiva */
+/* src/css/App.css - Configuración Dinámica y Responsiva */
 
 :root {
-  /* Valores por defecto en caso de que el Contexto tarde en cargar */
   --primary-color: #2c3e50;
   --secondary-color: #18bc9c;
   --navbar-bg: #343a40;
   --bg-image: linear-gradient(135deg, #375DDB 0%, #308CA4 50%, #F7FEFF 100%);
+  --bg-footer: linear-gradient(135deg, #2c3e50 0%, #1a252f 100%);
 }
 
 #root {
-  max-width: 100%; /* Cambiado de 1280px a 100% para mejor fluidez */
+  max-width: 100%;
   margin: 0 auto;
   text-align: center;
   display: flex;
@@ -20,23 +20,21 @@
 /* --- ESTILOS GLOBALES --- */
 
 body {
-  /* Usamos la variable inyectada desde el God Panel / UserContext */
   background: var(--bg-image);
   background-size: cover;
   background-repeat: no-repeat;
-  background-attachment: fixed;
   background-position: center;
   min-height: 100vh;
   margin: 0;
   padding: 0;
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-  transition: background 0.5s ease-in-out; /* Transición suave al cambiar de barrio */
+  font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  transition: background 0.5s ease-in-out;
+  -webkit-tap-highlight-color: transparent;
 }
 
-/* Contenedor principal para que el Footer siempre quede abajo */
 main {
   flex: 1;
-  padding-bottom: 2rem;
+  padding-bottom: calc(2rem + env(safe-area-inset-bottom));
 }
 
 /* --- NAVBAR DINÁMICO --- */
@@ -45,11 +43,11 @@ main {
   background-color: var(--navbar-bg) !important;
   border-bottom: 2px solid var(--secondary-color);
   transition: background-color 0.4s ease;
+  padding-top: max(0.5rem, env(safe-area-inset-top));
 }
 
 /* --- BOTONES Y ELEMENTOS DINÁMICOS --- */
 
-/* Sobrescribimos las clases de Bootstrap para que usen los colores del barrio */
 .btn-primary {
   background-color: var(--primary-color) !important;
   border-color: var(--primary-color) !important;
@@ -80,9 +78,9 @@ main {
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 
-.form-control:focus {
+.form-control:focus, .form-select:focus {
   border-color: var(--primary-color) !important;
-  box-shadow: 0 0 0 0.25rem rgba(var(--primary-color), 0.25);
+  box-shadow: 0 0 0 0.2rem rgba(44, 62, 80, 0.2);
 }
 
 /* --- TARJETAS (CARDS) --- */
@@ -90,32 +88,79 @@ main {
 .card {
   border: none !important;
   border-radius: 15px !important;
-  box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
   overflow: hidden;
-  background-color: rgba(255, 255, 255, 0.95); /* Un toque de transparencia */
+  background-color: rgba(255, 255, 255, 0.96);
+}
+
+/* --- BOTTOM NAVIGATION PWA (SOLO MÓVIL) --- */
+
+.mobile-bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 1030;
+  background-color: var(--navbar-bg, #2c3e50);
+  border-top: 2px solid var(--secondary-color, #18bc9c);
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.18);
+}
+
+.mobile-bottom-nav a {
+  color: rgba(255, 255, 255, 0.78);
+  text-decoration: none;
+  font-size: 0.7rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  min-width: 58px;
+  position: relative;
+  transition: color 0.2s, background-color 0.2s;
+}
+
+.mobile-bottom-nav a.active {
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.12);
+  font-weight: 600;
 }
 
 /* --- RESPONSIVIDAD (MEDIA QUERIES) --- */
 
 @media (max-width: 768px) {
-  .container {
-    padding-left: 10px;
-    padding-right: 10px;
+  .container, .container-fluid {
+    padding-left: 12px;
+    padding-right: 12px;
   }
 
   h2 {
-    font-size: 1.5rem;
+    font-size: 1.4rem;
   }
 
-  /* Aseguramos que los formularios ocupen todo el ancho en móviles */
+  /* Evita zoom automático en iOS al enfocar inputs */
   .form-control, .form-select {
-    width: 100% !important;
-    font-size: 16px; /* Evita el zoom automático en iOS al hacer focus */
+    font-size: 16px;
   }
 
-  .btn {
+  /* Solo botones de submit ocupan todo el ancho en móvil; no romper botones de tabla/icono */
+  form button[type="submit"],
+  .btn-mobile-full {
     width: 100%;
-    margin-bottom: 0.5rem;
+  }
+
+  /* Espacio extra abajo para que la bottom-nav no tape el contenido */
+  main {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+
+  .footer {
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom)) !important;
   }
 }
 

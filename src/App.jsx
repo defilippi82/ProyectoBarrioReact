@@ -200,7 +200,7 @@ const AppContent = () => {
       {/* --- BANNER DE RÍOS VISIBLE SOLO SI HAY USUARIO LOGUEADO --- */}
       {userData && <RiverNavbarBanner />}
 
-      <main style={{ marginBottom: '100px', marginTop: '80px', padding: '0rem auto' }}>
+      <main style={{ marginBottom: '24px', marginTop: userData ? '16px' : '80px', padding: '0rem auto' }}>
         <Routes>
           <Route path="/" element={userData ? <Navigate to="/novedades" /> : <Login />} />
           <Route path="/login" element={!userData ? <Login /> : <Navigate to="/novedades" />} />

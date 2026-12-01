@@ -1,43 +1,32 @@
-import React from 'react';
+import React, { useContext } from 'react';
+import { Link } from 'react-router-dom';
+import { UserContext } from '../Services/UserContext';
 
 export const Footer = () => {
+  const { barrioConfig } = useContext(UserContext);
+  const year = new Date().getFullYear();
+
   return (
-    
-      <div className="footer text-light text-center p-4">
-    <hr className="sm-4" />
-
-      
-      <section className="sm-4 text-center">
-       
-                
-        {/* --- <a
-           className="btn btn-outline-light btn-floating m-1"
-           href="mailto:federico.filippi@trenesargentinos.gob.ar"
-           role="button"
-           ><i className="fa fa-train "></i
-          ></a>*/}
-
-        <a
-           className="btn btn-outline-light btn-floating m-1"
-           href="https://www.linkedin.com/in/defilippi/"
-           role="button"
-           ><i className="fab fa-linkedin-in"></i
-          ></a>
-
-        <a
-           className="btn btn-outline-light btn-floating m-1"
-           href="https://github.com/defilippi82"
-           role="button"
-           ><i className="fab fa-github"></i
-          ></a>
-      </section>
-      
-    
-      <img className="rodapie" src="/img/logo-grisSin-fondo.png" width="75px" height="75px" alt="Logo"/>
-      <p className="eslogan">Navegá más allá de lo esperado </p>
-      <p><em>Todos los derechos reservados.© 2024</em></p>
-      <a href="#/privacidad" className="privacidad-link">Política de Privacidad</a>
-      
-    </div>
+    <footer className="footer text-light text-center py-4 px-3">
+      <div className="container">
+        <img
+          className="rodapie mb-2"
+          src="/img/logo-grisSin-fondo.png"
+          width="60"
+          height="60"
+          alt="Logo Portal-Barrios"
+        />
+        <p className="fw-semibold mb-1">
+          {barrioConfig?.nombre ? `${barrioConfig.nombre} · Portal-Barrios` : 'Portal-Barrios'}
+        </p>
+        <p className="eslogan mb-2">Gestión inteligente para comunidades y barrios cerrados</p>
+        <p className="small opacity-75 mb-1">
+          © {year} Portal-Barrios · Todos los derechos reservados
+        </p>
+        <Link to="/privacidad" className="privacidad-link text-light small text-decoration-underline">
+          Política de Privacidad
+        </Link>
+      </div>
+    </footer>
   );
 };
