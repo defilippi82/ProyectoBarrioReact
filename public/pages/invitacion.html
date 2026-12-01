@@ -114,7 +114,6 @@
 
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-firestore-compat.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
@@ -136,7 +135,6 @@
     
     firebase.initializeApp(firebaseConfig);
     const db = firebase.firestore();
-    const auth = firebase.auth();
     
     const urlParams = new URLSearchParams(window.location.search);
     const idPublico = urlParams.get('idPublico'); 
@@ -210,13 +208,24 @@
       };
 
       try {
-        // 0. Autenticar anónimamente si no hay sesión para cumplir con Firestore Rules
-        if (!auth.currentUser) {
-          await auth.signInAnonymously();
+        // 1. Registrar vía Cloud Function pública (valida idPublico y guarda en Firestore)
+        const resp = await fetch('https://us-central1-cube-b5537.cloudfunctions.net/registrarInvitadoPublico', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            idPublico,
+            nombre: formData.nombre,
+            dni: formData.dni,
+            patente: formData.patente,
+            telefono: formData.telefono,
+            email: formData.email,
+          }),
+        });
+        const dataResp = await resp.json();
+        if (!resp.ok || !dataResp.id) {
+          throw new Error(dataResp.error || 'No se pudo registrar el invitado');
         }
-        // 1. Guardar en Firestore y obtener el ID
-        const docRef = await db.collection('invitados').add(formData);
-        const invitadoId = docRef.id;
+        const invitadoId = dataResp.id;
 
         // 2. Generar QR SÓLO CON EL ID DEL DOCUMENTO (Para que la guardia lo lea)
         const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${invitadoId}`;

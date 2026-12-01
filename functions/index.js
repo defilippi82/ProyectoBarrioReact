@@ -2,7 +2,7 @@
 "use strict";
 
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
-const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
 const admin = require("firebase-admin");
 admin.initializeApp();
 
@@ -141,4 +141,58 @@ exports.vincularPerfilLegacy = onCall(async (request) => {
   await batch.commit();
 
   return { ok: true, migrated: true, oldDocId: legacyDoc.id };
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 4. Endpoint público para invitacion.html (no requiere Anonymous Auth)
+// ─────────────────────────────────────────────────────────────────────────────
+exports.registrarInvitadoPublico = onRequest({ cors: true }, async (req, res) => {
+  if (req.method !== "POST") {
+    return res.status(405).json({ error: "Método no permitido" });
+  }
+
+  try {
+    const {
+      idPublico,
+      nombre,
+      dni,
+      patente = "",
+      telefono = "",
+      email = "",
+    } = req.body || {};
+
+    if (!idPublico || !nombre || !dni) {
+      return res.status(400).json({ error: "Faltan datos obligatorios (idPublico, nombre, dni)." });
+    }
+
+    const linkSnap = await admin.firestore().doc(`linksInvitacion/${idPublico}`).get();
+    if (!linkSnap.exists || linkSnap.data().activo === false) {
+      return res.status(403).json({ error: "Enlace de invitación inválido o deshabilitado." });
+    }
+
+    const linkData = linkSnap.data();
+    const docRef = await admin.firestore().collection("invitados").add({
+      nombre: String(nombre).trim(),
+      dni: String(dni).trim(),
+      patente: String(patente || "").trim(),
+      telefono: String(telefono || "").trim(),
+      email: String(email || "").trim(),
+      lote: `${linkData.manzana || ""}-${linkData.lote || ""}`,
+      invitador: linkData.apellido || "",
+      telefonoInvitador: linkData.numerotelefono || "",
+      barrioId: linkData.barrioId || "cube",
+      registradoPor: idPublico,
+      fecha: new Date().toISOString(),
+      fechaCreacion: admin.firestore.FieldValue.serverTimestamp(),
+      estado: "pendiente",
+      ingresado: false,
+      fechaIngreso: null,
+      fechaSalida: null,
+    });
+
+    return res.status(200).json({ ok: true, id: docRef.id });
+  } catch (error) {
+    console.error("Error en registrarInvitadoPublico:", error);
+    return res.status(500).json({ error: "Error interno al registrar el invitado." });
+  }
 });
