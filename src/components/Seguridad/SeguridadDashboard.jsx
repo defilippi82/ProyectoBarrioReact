@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect, useContext, useCallback } from 'react';
 import { Container, Row, Col, Card, Button, Table, Badge, InputGroup, Form, Tab, Tabs, Modal } from 'react-bootstrap';
 import { collection, query, where, onSnapshot, doc, updateDoc, serverTimestamp, getDoc, addDoc, getDocs, deleteDoc } from 'firebase/firestore';
 import { db } from "../../firebaseConfig/firebase";
 import { UserContext } from '../Services/UserContext';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faSearch, faCamera, faClock, faUserPlus, faTimes, faShieldAlt} from '@fortawesome/free-solid-svg-icons';
+import { faSearch, faCamera, faClock, faUserPlus, faTimes, faShieldAlt } from '@fortawesome/free-solid-svg-icons';
 import Swal from 'sweetalert2';
 
 export const SeguridadDashboard = () => {
@@ -20,50 +20,55 @@ export const SeguridadDashboard = () => {
     nombre: '', dni: '', patente: '', lote: '', invitador: ''
   });
 
+  const barrioId = userData?.barrioId;
+
   // 1. LIMPIEZA AUTOMÁTICA MENSUAL (Registros > 30 días)
   useEffect(() => {
+    if (!barrioId) return;
+
     const limpiarHistorialViejo = async () => {
-      if (!userData?.barrioId) return;
       const treintaDiasAtras = new Date();
       treintaDiasAtras.setDate(treintaDiasAtras.getDate() - 30);
 
       const q = query(
         collection(db, "invitados"),
-        where("barrioId", "==", userData.barrioId),
+        where("barrioId", "==", barrioId),
         where("estado", "==", "retirado")
       );
 
       try {
         const snapshot = await getDocs(q);
-        snapshot.forEach(async (documento) => {
-          const data = documento.data();
-          if (data.fechaSalida && data.fechaSalida.toDate() < treintaDiasAtras) {
-            await deleteDoc(doc(db, "invitados", documento.id));
-          }
-        });
+        const eliminaciones = snapshot.docs
+          .filter((documento) => {
+            const data = documento.data();
+            return data.fechaSalida && data.fechaSalida.toDate() < treintaDiasAtras;
+          })
+          .map((documento) => deleteDoc(doc(db, "invitados", documento.id)));
+
+        await Promise.all(eliminaciones);
       } catch (error) {
         console.error("Error en limpieza mensual:", error);
       }
     };
+
     limpiarHistorialViejo();
-  }, [userData]);
+  }, [barrioId]);
 
   // 2. ESCUCHA EN TIEMPO REAL Y CÁLCULO DE MÉTRICAS (MÁS DIARIAS)
   useEffect(() => {
-    if (!userData?.barrioId) return;
+    if (!barrioId) return;
 
     const q = query(
       collection(db, "invitados"),
-      where("barrioId", "==", userData.barrioId)
+      where("barrioId", "==", barrioId)
     );
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      const docs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      const docs = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       setInvitados(docs);
-      
+
       const hoy = new Date();
-      
-      // Función para verificar si un timestamp es de HOY
+
       const esHoy = (timestamp) => {
         if (!timestamp || !timestamp.toDate) return false;
         const fecha = timestamp.toDate();
@@ -72,110 +77,74 @@ export const SeguridadDashboard = () => {
                fecha.getFullYear() === hoy.getFullYear();
       };
 
-      // Cálculo de las 4 tarjetas
       const enEspera = docs.filter(i => !i.ingresado && i.estado !== 'retirado').length;
       const ingresado = docs.filter(i => i.estado === 'ingresado').length;
-      
-      // Contadores diarios (se "borran" visualmente al día siguiente)
       const ingresaronHoy = docs.filter(i => esHoy(i.fechaIngreso)).length;
       const salieronHoy = docs.filter(i => esHoy(i.fechaSalida)).length;
 
       setStats({ enEspera, ingresado, ingresaronHoy, salieronHoy });
     });
 
-    // Reloj interno para calcular permanencias
     const timer = setInterval(() => setAhora(new Date()), 60000);
-    return () => { unsubscribe(); clearInterval(timer); };
-  }, [userData]);
+    return () => {
+      unsubscribe();
+      clearInterval(timer);
+    };
+  }, [barrioId]);
 
-  // 3. LÓGICA DEL ESCÁNER QR
-  useEffect(() => {
-    let scanner = null;
-
-    if (showScanner) {
-      const initScanner = setTimeout(() => {
-        if (window.Html5QrcodeScanner) {
-          scanner = new window.Html5QrcodeScanner("reader", { 
-            fps: 10, 
-            qrbox: { width: 250, height: 250 },
-            aspectRatio: 1.0
-          });
-
-          scanner.render((id) => {
-            procesarAcceso(id);
-            setShowScanner(false);
-          }, (error) => { 
-            // Errores de lectura continuos se ignoran para no saturar la consola
-          });
-        } else {
-          Swal.fire("Error", "La librería de la cámara no cargó.", "error");
-        }
-      }, 300);
-
-      return () => {
-        clearTimeout(initScanner);
-        if (scanner) {
-          scanner.clear().catch(err => console.error("Error al limpiar el scanner:", err));
-        }
-      };
-    }
-  }, [showScanner]);
-
-  const procesarAcceso = async (idInvitado) => {
-  try {
-    const docRef = doc(db, "invitados", idInvitado);
-    const docSnap = await getDoc(docRef);
-
-    if (!docSnap.exists()) {
-      Swal.fire("No encontrado", "QR inválido o invitado eliminado.", "error");
+  const procesarAcceso = useCallback(async (idInvitado) => {
+    if (!barrioId) {
+      Swal.fire("Error", "No se pudo identificar el barrio del usuario.", "error");
       return;
     }
 
-    const inv = docSnap.data();
+    try {
+      const docRef = doc(db, "invitados", idInvitado);
+      const docSnap = await getDoc(docRef);
 
-    // --- NUEVA VALIDACIÓN DE SEGURIDAD ---
-    // Verificamos que el invitado pertenezca al mismo barrio que el guardia
-    if (inv.barrioId !== userData.barrioId) {
-      Swal.fire({
-        title: "Acceso Denegado",
-        text: `Este invitado pertenece a otro barrio (${inv.barrioId}). No puede ingresar aquí.`,
-        icon: "error"
-      });
-      return;
-    }
-    // -------------------------------------
+      if (!docSnap.exists()) {
+        Swal.fire("No encontrado", "QR inválido o invitado eliminado.", "error");
+        return;
+      }
 
-    if (inv.estado === 'retirado') {
-      Swal.fire("Alerta", "Este código QR ya fue utilizado para salir.", "warning");
-      return;
-    }
+      const inv = docSnap.data();
 
-    // Si no ha ingresado -> DA ENTRADA
-    if (!inv.ingresado) {
-      await updateDoc(docRef, {
-        ingresado: true,
-        fechaIngreso: serverTimestamp(),
-        estado: 'ingresado',
-        // Opcional: registrar quién le dio entrada físicamente
-        validadoPor: userData?.uid || userData?.id || "Guardia"
-      });
-      
-      Swal.fire({
-        title: "¡ACCESO PERMITIDO!",
-        text: `Ingresando: ${inv.nombre} | Lote: ${inv.lote}`,
-        icon: "success",
-        timer: 2000,
-        showConfirmButton: false
-      });
-    } 
-  
-      // Si ya está ingresado -> DA SALIDA
-      else {
+      if (inv.barrioId !== barrioId) {
+        Swal.fire({
+          title: "Acceso Denegado",
+          text: `Este invitado pertenece a otro barrio (${inv.barrioId}). No puede ingresar aquí.`,
+          icon: "error"
+        });
+        return;
+      }
+
+      if (inv.estado === 'retirado') {
+        Swal.fire("Alerta", "Este código QR ya fue utilizado para salir.", "warning");
+        return;
+      }
+
+      if (!inv.ingresado) {
+        await updateDoc(docRef, {
+          ingresado: true,
+          fechaIngreso: serverTimestamp(),
+          estado: 'ingresado',
+          validadoPor: userData?.uid || userData?.id || "Guardia"
+        });
+
+        Swal.fire({
+          title: "¡ACCESO PERMITIDO!",
+          text: `Ingresando: ${inv.nombre} | Lote: ${inv.lote}`,
+          icon: "success",
+          timer: 2000,
+          showConfirmButton: false
+        });
+      } else {
         await updateDoc(docRef, {
           ingresado: false,
           fechaSalida: serverTimestamp(),
           estado: 'retirado'
         });
+
         Swal.fire({
           title: "SALIDA REGISTRADA",
           text: `${inv.nombre} se retiró del predio.`,
@@ -187,14 +156,66 @@ export const SeguridadDashboard = () => {
     } catch (error) {
       Swal.fire("Error", "Problema al comunicar con la base de datos.", "error");
     }
-  };
+  }, [barrioId, userData?.uid, userData?.id]);
+
+  // 3. LÓGICA DEL ESCÁNER QR
+  useEffect(() => {
+    if (!showScanner) return;
+
+    let scanner = null;
+    let cancelled = false;
+
+    const initScanner = setTimeout(() => {
+      if (cancelled) return;
+
+      if (!window.Html5QrcodeScanner) {
+        Swal.fire("Error", "La librería de la cámara no cargó.", "error");
+        setShowScanner(false);
+        return;
+      }
+
+      scanner = new window.Html5QrcodeScanner(
+        "reader",
+        {
+          fps: 10,
+          qrbox: { width: 250, height: 250 },
+          aspectRatio: 1.0
+        },
+        false
+      );
+
+      scanner.render(
+        (decodedText) => {
+          if (cancelled) return;
+          setShowScanner(false);
+          procesarAcceso(decodedText);
+        },
+        () => {
+          // Errores continuos de búsqueda se ignoran
+        }
+      );
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(initScanner);
+      if (scanner) {
+        Promise.resolve(scanner.clear()).catch(() => {});
+      }
+    };
+  }, [showScanner, procesarAcceso]);
 
   const handleManualEntry = async (e) => {
     e.preventDefault();
+    if (!barrioId) {
+      Swal.fire("Error", "No se pudo identificar el barrio del usuario.", "error");
+      return;
+    }
+
     try {
       await addDoc(collection(db, "invitados"), {
         ...manualData,
-        barrioId: userData.barrioId,
+        barrioId,
         ingresado: true,
         fechaIngreso: serverTimestamp(),
         estado: 'ingresado'
@@ -202,8 +223,8 @@ export const SeguridadDashboard = () => {
       setShowManualModal(false);
       setManualData({ nombre: '', dni: '', patente: '', lote: '', invitador: '' });
       Swal.fire("Éxito", "Ingreso manual autorizado y registrado.", "success");
-    } catch (e) { 
-      Swal.fire("Error", "No se pudo registrar.", "error"); 
+    } catch (error) {
+      Swal.fire("Error", "No se pudo registrar.", "error");
     }
   };
 
@@ -213,27 +234,26 @@ export const SeguridadDashboard = () => {
     return { texto: `${horas}h`, exceso: horas >= 12 };
   };
 
-  // Filtrado para la tabla de búsquedas
-  const invitadosFiltrados = invitados.filter(i => 
-    i.nombre?.toLowerCase().includes(filtro.toLowerCase()) || 
-    i.dni?.includes(filtro) || 
+  const invitadosFiltrados = invitados.filter(i =>
+    i.nombre?.toLowerCase().includes(filtro.toLowerCase()) ||
+    i.dni?.includes(filtro) ||
     i.lote?.toLowerCase().includes(filtro.toLowerCase())
   );
 
   return (
     <Container fluid className="py-4 mt-5 bg-light min-vh-100">
-      
+
       {/* CABECERA Y BOTÓN MANUAL */}
       <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
         <div>
           <h2 className="fw-bold text-dark m-0">
-            <FontAwesomeIcon icon={faShieldAlt} className="me-2 text-primary"/>
+            <FontAwesomeIcon icon={faShieldAlt} className="me-2 text-primary" />
             Control de Accesos
           </h2>
           <p className="text-muted small m-0">Supervisión en tiempo real del predio</p>
         </div>
         <Button variant="success" size="lg" className="fw-bold px-4 shadow-sm" onClick={() => setShowManualModal(true)}>
-          <FontAwesomeIcon icon={faUserPlus} className="me-2"/> INGRESO MANUAL
+          <FontAwesomeIcon icon={faUserPlus} className="me-2" /> INGRESO MANUAL
         </Button>
       </div>
 
@@ -281,26 +301,27 @@ export const SeguridadDashboard = () => {
               <h5 className="fw-bold m-0">Terminal de Control</h5>
             </Card.Header>
             <Card.Body>
-              <Button 
-                variant={showScanner ? "danger" : "dark"} 
+              <Button
+                variant={showScanner ? "danger" : "dark"}
                 size="lg"
                 className="w-100 mb-4 py-3 fw-bold shadow-sm"
                 onClick={() => setShowScanner(!showScanner)}
               >
-                <FontAwesomeIcon icon={showScanner ? faTimes : faCamera} className="me-2"/>
+                <FontAwesomeIcon icon={showScanner ? faTimes : faCamera} className="me-2" />
                 {showScanner ? "CERRAR CÁMARA" : "ESCANEAR CÓDIGO QR"}
               </Button>
-              
+
               {showScanner && (
                 <div id="reader" className="rounded-4 overflow-hidden border shadow-sm mb-4"></div>
               )}
-              
+
               <div className="bg-light p-3 rounded-3 border">
                 <Form.Label className="small text-muted fw-bold">Buscar manualmente</Form.Label>
                 <InputGroup>
-                  <Form.Control 
-                    placeholder="DNI, Nombre o Lote..." 
-                    onChange={(e) => setFiltro(e.target.value)} 
+                  <Form.Control
+                    placeholder="DNI, Nombre o Lote..."
+                    value={filtro}
+                    onChange={(e) => setFiltro(e.target.value)}
                   />
                   <Button variant="outline-secondary"><FontAwesomeIcon icon={faSearch} /></Button>
                 </InputGroup>
@@ -313,7 +334,7 @@ export const SeguridadDashboard = () => {
         <Col lg={8}>
           <Card className="shadow-sm border-0 h-100">
             <Tabs defaultActiveKey="ingresado" className="custom-tabs border-bottom-0 pt-2 px-2">
-              
+
               {/* PESTAÑA 1: GENTE EN EL PREDIO */}
               <Tab eventKey="ingresado" title={`ingresado (${stats.ingresado})`} className="p-0">
                 <div className="table-responsive">
@@ -349,8 +370,8 @@ export const SeguridadDashboard = () => {
                                 <small className="text-muted">Por: {inv.invitador}</small>
                               </td>
                               <td className={p.exceso ? 'text-danger fw-bold' : 'text-secondary'}>
-                                <FontAwesomeIcon icon={faClock} className="me-1 opacity-75"/> {p.texto}
-                                {p.exceso && <small className="d-block text-danger mt-1" style={{fontSize: '0.75rem'}}>¡Alerta Exceso!</small>}
+                                <FontAwesomeIcon icon={faClock} className="me-1 opacity-75" /> {p.texto}
+                                {p.exceso && <small className="d-block text-danger mt-1" style={{ fontSize: '0.75rem' }}>¡Alerta Exceso!</small>}
                               </td>
                               <td className="text-end pe-4">
                                 <Button size="sm" variant="outline-danger" className="fw-bold px-3" onClick={() => procesarAcceso(inv.id)}>
@@ -365,7 +386,7 @@ export const SeguridadDashboard = () => {
                   </Table>
                 </div>
               </Tab>
-              
+
               {/* PESTAÑA 2: GENTE EN ESPERA */}
               <Tab eventKey="espera" title={`En Espera (${stats.enEspera})`} className="p-0">
                 <div className="table-responsive">
@@ -416,7 +437,7 @@ export const SeguridadDashboard = () => {
       <Modal show={showManualModal} onHide={() => setShowManualModal(false)} centered backdrop="static">
         <Modal.Header closeButton className="border-0 bg-success text-white">
           <Modal.Title className="fw-bold">
-            <FontAwesomeIcon icon={faUserPlus} className="me-2"/> Ingreso Excepcional
+            <FontAwesomeIcon icon={faUserPlus} className="me-2" /> Ingreso Excepcional
           </Modal.Title>
         </Modal.Header>
         <Modal.Body className="p-4 bg-light">
@@ -424,23 +445,23 @@ export const SeguridadDashboard = () => {
             <Row className="g-3">
               <Col md={12}>
                 <Form.Label className="small fw-bold text-muted text-uppercase">Nombre Completo</Form.Label>
-                <Form.Control size="lg" required placeholder="Ej: Juan Pérez" value={manualData.nombre} onChange={e => setManualData({...manualData, nombre: e.target.value})}/>
+                <Form.Control size="lg" required placeholder="Ej: Juan Pérez" value={manualData.nombre} onChange={e => setManualData({ ...manualData, nombre: e.target.value })} />
               </Col>
               <Col md={6}>
                 <Form.Label className="small fw-bold text-muted text-uppercase">DNI</Form.Label>
-                <Form.Control required placeholder="Sin puntos" value={manualData.dni} onChange={e => setManualData({...manualData, dni: e.target.value})}/>
+                <Form.Control required placeholder="Sin puntos" value={manualData.dni} onChange={e => setManualData({ ...manualData, dni: e.target.value })} />
               </Col>
               <Col md={6}>
                 <Form.Label className="small fw-bold text-muted text-uppercase">Patente</Form.Label>
-                <Form.Control placeholder="Opcional" value={manualData.patente} onChange={e => setManualData({...manualData, patente: e.target.value})}/>
+                <Form.Control placeholder="Opcional" value={manualData.patente} onChange={e => setManualData({ ...manualData, patente: e.target.value })} />
               </Col>
               <Col md={6}>
                 <Form.Label className="small fw-bold text-muted text-uppercase">Lote Destino</Form.Label>
-                <Form.Control required placeholder="Ej: 14B" value={manualData.lote} onChange={e => setManualData({...manualData, lote: e.target.value})}/>
+                <Form.Control required placeholder="Ej: 14B" value={manualData.lote} onChange={e => setManualData({ ...manualData, lote: e.target.value })} />
               </Col>
               <Col md={6}>
                 <Form.Label className="small fw-bold text-muted text-uppercase">¿Quién autoriza?</Form.Label>
-                <Form.Control required placeholder="Nombre del propietario" value={manualData.invitador} onChange={e => setManualData({...manualData, invitador: e.target.value})}/>
+                <Form.Control required placeholder="Nombre del propietario" value={manualData.invitador} onChange={e => setManualData({ ...manualData, invitador: e.target.value })} />
               </Col>
             </Row>
             <Button variant="success" type="submit" className="w-100 mt-4 py-3 fw-bold shadow">
