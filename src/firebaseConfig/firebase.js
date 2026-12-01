@@ -1,8 +1,9 @@
 import { initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
-import { getFirestore, enableIndexedDbPersistence } from "firebase/firestore"; // Quitamos lo que no usas aquí
-import { getMessaging, getToken } from "firebase/messaging";
-import { getAnalytics } from "firebase/analytics";
+import { getFirestore, enableIndexedDbPersistence } from "firebase/firestore";
+import { getMessaging, getToken, isSupported as isMessagingSupported } from "firebase/messaging";
+import { getAnalytics, isSupported as isAnalyticsSupported } from "firebase/analytics";
+import { getFunctions } from "firebase/functions";
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_API_KEY,
@@ -13,25 +14,42 @@ const firebaseConfig = {
   messagingSenderId: import.meta.env.VITE_MESSAGING_SENDER_ID,
   appId: import.meta.env.VITE_APP_ID,
   measurementId: import.meta.env.VITE_MEASUREMENT_ID
-
 };
 
-const app = initializeApp(firebaseConfig);
+export const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
 export const auth = getAuth(app);
-export const analytics = getAnalytics(app);
-export const messaging = getMessaging(app);
+export const functions = getFunctions(app);
 
+export let analytics = null;
+isAnalyticsSupported()
+  .then((supported) => {
+    if (supported) analytics = getAnalytics(app);
+  })
+  .catch(() => {});
+
+export let messaging = null;
+export const messagingReady = isMessagingSupported()
+  .then((supported) => {
+    if (supported) {
+      messaging = getMessaging(app);
+      return messaging;
+    }
+    return null;
+  })
+  .catch(() => null);
 
 enableIndexedDbPersistence(db).catch((err) => {
-  console.log("Error persistencia: ", err.code);
+  console.log("Persistencia offline:", err.code);
 });
-
 
 export const obtenerTokenFCM = async () => {
   try {
-    const currentToken = await getToken(messaging, { 
-      vapidKey: 'BC1dFTH3QJeInZ8LL-2ZrBj6EXE8iWmDu7PDfDGhx7LiADYJ_KjzZdK-izhIaPOpmI2qQ0cveH_fl5orZ1znFTw' 
+    const msgInstance = messaging || (await messagingReady);
+    if (!msgInstance) return null;
+
+    const currentToken = await getToken(msgInstance, {
+      vapidKey: "BC1dFTH3QJeInZ8LL-2ZrBj6EXE8iWmDu7PDfDGhx7LiADYJ_KjzZdK-izhIaPOpmI2qQ0cveH_fl5orZ1znFTw"
     });
     return currentToken;
   } catch (error) {

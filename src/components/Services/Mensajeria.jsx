@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { Container, Card, Button, Form, Badge, ListGroup, Row, Col, Spinner, Stack, InputGroup } from 'react-bootstrap';
 import { collection, query, where, orderBy, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
-import { db } from '/src/firebaseConfig/firebase.js';
+import { db } from '../../firebaseConfig/firebase';
 import { UserContext } from '../Services/UserContext';
 import { MessageDetail } from './MessageDetail';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';

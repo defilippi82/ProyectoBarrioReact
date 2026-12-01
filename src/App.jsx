@@ -1,7 +1,7 @@
 import React, { useEffect, useContext, useState } from 'react';
 import { HashRouter as Router, Routes, Route, Navigate } from "react-router-dom";
-import { getToken, onMessage } from "firebase/messaging";
-import { messaging, auth } from './firebaseConfig/firebase.js'; 
+import { messagingReady, auth } from './firebaseConfig/firebase.js';
+import { onMessage } from "firebase/messaging";
 import { getFirestore, doc, setDoc } from "firebase/firestore";
 
 // --- LIBRERÍA DE TUTORIAL ---
@@ -51,6 +51,16 @@ const AppContent = () => {
   
   // --- ESTADO Y PASOS DEL TUTORIAL ---
   const [runTutorial, setRunTutorial] = useState(false);
+
+  // --- PROTECTED ROUTE ---
+  const ProtectedRoute = ({ children, rol }) => {
+    if (loading) return null;
+    if (!userData) return <Navigate to="/login" />;
+    if (rol === 'god' && !userData.rol?.god) return <Navigate to="/novedades" />;
+    if (rol === 'admin' && !userData.rol?.administrador && !userData.rol?.god) return <Navigate to="/novedades" />;
+    if (rol === 'guardia' && !userData.rol?.seguridad && !userData.rol?.administrador && !userData.rol?.god) return <Navigate to="/novedades" />;
+    return children;
+  };
 
   const [steps] = useState([
   {
@@ -105,68 +115,48 @@ const AppContent = () => {
     }
   };
 
-  // --- LÓGICA DE FIREBASE MESSAGING ---
-  const guardarTokenEnBaseDeDatos = async (token) => {
-    const db = getFirestore();
-    const usuario = auth.currentUser;
-    if (usuario) {
-      const usuarioRef = doc(db, 'usuarios', usuario.uid);
-      try {
-        await setDoc(usuarioRef, { fcmToken: token }, { merge: true });
-      } catch (error) {
-        console.error('Error al guardar token:', error);
-      }
-    }
-  };
-
- 
-  // --- LÓGICA DE FIREBASE MESSAGING ---
+  // --- LÓGICA DE FIREBASE MESSAGING (guard para iOS Safari / no-PWA) ---
   useEffect(() => {
     if (!userData) return;
+    let cleanupFn = null;
 
     const solicitarYEscucharNotificaciones = async () => {
       try {
-        // 1. Pedir permiso al navegador
+        const msgInstance = await messagingReady;
+        if (!msgInstance) return; // iOS Safari / contexto sin soporte
+
         const permission = await Notification.requestPermission();
         if (permission === 'granted') {
-          // 2. Obtener el token FCM con tu VAPID Key
-          const currentToken = await getToken(messaging, { 
-            vapidKey: 'BC1dFTH3QJeInZ8LL-2ZrBj6EXE8iWmDu7PDfDGhx7LiADYJ_KjzZdK-izhIaPOpmI2qQ0cveH_fl5orZ1znFTw' 
+          const { getToken: getTokenFCM } = await import('firebase/messaging');
+          const currentToken = await getTokenFCM(msgInstance, {
+            vapidKey: 'BC1dFTH3QJeInZ8LL-2ZrBj6EXE8iWmDu7PDfDGhx7LiADYJ_KjzZdK-izhIaPOpmI2qQ0cveH_fl5orZ1znFTw'
           });
-
           if (currentToken && auth.currentUser) {
-            // 3. Guardar el token en el documento del usuario en Firestore
             const db = getFirestore();
             const usuarioRef = doc(db, 'usuarios', auth.currentUser.uid);
             await setDoc(usuarioRef, { fcmToken: currentToken }, { merge: true });
-            console.log("Token FCM guardado exitosamente.");
           }
-        } else {
-          console.log("Permiso de notificaciones denegado por el usuario.");
         }
+
+        cleanupFn = onMessage(msgInstance, (payload) => {
+          Swal.fire({
+            title: payload.notification?.title || 'Nuevo Mensaje',
+            text: payload.notification?.body || '',
+            icon: 'info',
+            toast: true,
+            position: 'top-end',
+            showConfirmButton: false,
+            timer: 5000,
+            timerProgressBar: true
+          });
+        });
       } catch (error) {
-        console.error('Error al registrar las notificaciones push:', error);
+        console.error('Error al registrar notificaciones push:', error);
       }
     };
 
     solicitarYEscucharNotificaciones();
-
-    // 4. Escuchar mensajes en primer plano con SweetAlert2
-    const unsubscribe = onMessage(messaging, (payload) => {
-      console.log('Mensaje recibido en primer plano:', payload);
-      Swal.fire({
-        title: payload.notification?.title || 'Nuevo Mensaje',
-        text: payload.notification?.body || '',
-        icon: 'info',
-        toast: true,
-        position: 'top-end',
-        showConfirmButton: false,
-        timer: 5000,
-        timerProgressBar: true
-      });
-    });
-
-    return () => unsubscribe();
+    return () => { if (cleanupFn) cleanupFn(); };
   }, [userData]);
 
   const handleLogout = () => {
@@ -178,7 +168,7 @@ const AppContent = () => {
 
   return (
     <Router>
-    <div className="App container" style={{ minHeight: '100vh', display: 'table-cell', flexDirection: 'column', padding: '0rem auto' }}>
+    <div className="App container" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', padding: '0rem auto' }}>
       {/* COMPONENTE JOYRIDE PARA EL TUTORIAL */}
       <Joyride
         steps={steps}
@@ -215,23 +205,31 @@ const AppContent = () => {
           <Route path="/" element={userData ? <Navigate to="/novedades" /> : <Login />} />
           <Route path="/login" element={!userData ? <Login /> : <Navigate to="/novedades" />} />
 
-          {/* Rutas Protegidas */}
+          {/* Rutas Protegidas — solo autenticado */}
           <Route path="/panico" element={userData ? <Panico /> : <Navigate to="/login" />} />
-          <Route path="/administracion" element={userData ? <Administracion /> : <Navigate to="/login" />} />
           <Route path="/invitados" element={userData ? <Invitados /> : <Navigate to="/login" />} />
           <Route path="/novedades" element={userData ? <Novedades /> : <Navigate to="/login" />} />
           <Route path="/alquileres" element={userData ? <Alquileres /> : <Navigate to="/login" />} />
           <Route path="/editar-publicacion/:id" element={userData ? <EditarPublicacion /> : <Navigate to="/login" />} />
           <Route path="/mensajeria" element={userData ? <Mensajeria /> : <Navigate to="/login" />} />
-          <Route path="/campanas" element={userData ? <AdminMensajeria /> : <Navigate to="/login" />} />
           <Route path="/privacidad" element={userData ? <Privacidad /> : <Navigate to="/login" />} />
           <Route path="/contacto" element={userData ? <Contacto /> : <Navigate to="/login" />} />
-          <Route path="/reservas" element={userData ? <Reservas /> : <Navigate to="/login" />} />
-          <Route path="/reservas/create" element={userData ? <RegistrarReserva /> : <Navigate to="/login" />} />
-          <Route path="/reservas/edit/:id" element={userData ? <EditarReserva /> : <Navigate to="/login" />} />
-          <Route path="/socios/edit/:id" element={userData ? <EditarSocio /> : <Navigate to="/login" />} />
-          <Route path="/seguridad" element={userData ? <SeguridadDashboard /> : <Navigate to="/login" />} />
-          <Route path="/god-panel" element={<GodPanel />} />
+
+          {/* Rutas Protegidas — requieren rol administrador o god */}
+          <Route path="/administracion" element={<ProtectedRoute rol="admin"><Administracion /></ProtectedRoute>} />
+          <Route path="/campanas" element={<ProtectedRoute rol="admin"><AdminMensajeria /></ProtectedRoute>} />
+          <Route path="/reservas" element={<ProtectedRoute rol="admin"><Reservas /></ProtectedRoute>} />
+          <Route path="/reservas/create" element={<ProtectedRoute rol="admin"><RegistrarReserva /></ProtectedRoute>} />
+          <Route path="/reservas/edit/:id" element={<ProtectedRoute rol="admin"><EditarReserva /></ProtectedRoute>} />
+          <Route path="/socios/edit/:id" element={<ProtectedRoute rol="admin"><EditarSocio /></ProtectedRoute>} />
+
+          {/* Rutas Protegidas — requieren rol guardia, administrador o god */}
+          <Route path="/seguridad" element={<ProtectedRoute rol="guardia"><SeguridadDashboard /></ProtectedRoute>} />
+
+          {/* Rutas Protegidas — solo god */}
+          <Route path="/god-panel" element={<ProtectedRoute rol="god"><GodPanel /></ProtectedRoute>} />
+
+          {/* Ruta pública de registro */}
           <Route path="/socios/create" element={<RegistrarSocio />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>

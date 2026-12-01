@@ -114,9 +114,9 @@ export const RegistrarSocio = () => {
         email,
         manzana,
         lote,
-        isla: Number(isla), // Aseguramos que la isla se guarde como número
+        isla: Number(isla),
         rol: rolesMap[rolSeleccionado],
-        contrasena: contrasena, 
+        // contrasena eliminada — Firebase Auth maneja la autenticación
         numerotelefono: numeroCompleto,
         idPublico,
         barrioId: barrioSeleccionado,

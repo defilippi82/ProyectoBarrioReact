@@ -114,6 +114,7 @@
 
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-firestore-compat.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
@@ -135,22 +136,22 @@
     
     firebase.initializeApp(firebaseConfig);
     const db = firebase.firestore();
+    const auth = firebase.auth();
     
     const urlParams = new URLSearchParams(window.location.search);
     const idPublico = urlParams.get('idPublico'); 
     
-    // Al cargar la página, verificamos quién invita y a qué barrio pertenece
+    // Al cargar la página, verificamos quién invita y a qué barrio pertenece (colección pública segura)
     if (idPublico) {
       document.getElementById('loadingSpinner').style.display = 'flex';
       
-      db.collection("usuarios")
-        .where("idPublico", "==", idPublico)
-        .limit(1)
+      db.collection("linksInvitacion")
+        .doc(idPublico)
         .get()
-        .then(querySnapshot => {
+        .then(docSnap => {
           document.getElementById('loadingSpinner').style.display = 'none';
-          if (!querySnapshot.empty) {
-            const data = querySnapshot.docs[0].data();
+          if (docSnap.exists && docSnap.data().activo !== false) {
+            const data = docSnap.data();
             
             // --- NUEVO: Etiquetas dinámicas ---
             const etiquetas = data.etiquetas || { bloque: 'Manzana', unidad: 'Lote' };
@@ -158,7 +159,7 @@
             
             // Asignación Dinámica
             document.getElementById('barrioId').value = data.barrioId || 'cube';
-            document.getElementById('registradoPor').value = data.idPublico || data.id || 'desconocido';
+            document.getElementById('registradoPor').value = idPublico;
             document.getElementById('lote').value = `${data.manzana}-${data.lote}`;
             document.getElementById('invitador').value = data.apellido;
             document.getElementById('telefonoInvitador').value = data.numerotelefono || '';
@@ -209,6 +210,10 @@
       };
 
       try {
+        // 0. Autenticar anónimamente si no hay sesión para cumplir con Firestore Rules
+        if (!auth.currentUser) {
+          await auth.signInAnonymously();
+        }
         // 1. Guardar en Firestore y obtener el ID
         const docRef = await db.collection('invitados').add(formData);
         const invitadoId = docRef.id;

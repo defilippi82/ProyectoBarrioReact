@@ -1,17 +1,17 @@
-import {useState,useEffect} from "react";
+import {useState, useEffect, useContext} from "react";
 import {Link, useNavigate} from "react-router-dom";
-import {collection,getDocs,deleteDoc,doc, Timestamp} from "firebase/firestore";
+import {collection, getDocs, deleteDoc, doc, Timestamp, query, where} from "firebase/firestore";
 import {db} from "../../firebaseConfig/firebase";
+import { UserContext } from "../Services/UserContext";
 import Table from 'react-bootstrap/Table';
 
 /* SWEET ALERT*/
 import Swal from "sweetalert2";
-import whitReactContent from "sweetalert2-react-content";
-import { get } from "firebase/database";
-const MySwal = whitReactContent(Swal)
+import withReactContent from "sweetalert2-react-content";
+const MySwal = withReactContent(Swal)
 
 export const Reservas = ()=>{
-    
+    const { userData } = useContext(UserContext);
     const [reservas, setReservas] = useState([]);
 
     const reservasCollection = collection(db,"reservas");
@@ -19,8 +19,10 @@ export const Reservas = ()=>{
     const navigate = useNavigate();
     
     useEffect(()=>{
+        if (!userData?.barrioId) return;
         const getReservas = async()=>{
-            const data = await getDocs(reservasCollection);
+            const q = query(reservasCollection, where("barrioId", "==", userData.barrioId));
+            const data = await getDocs(q);
             //console.log(data);
             setReservas(
                 data.docs.map((doc)=>({
@@ -32,12 +34,12 @@ export const Reservas = ()=>{
         }))
         );
         }; getReservas()
-    },[])
+    },[userData?.barrioId])
     const confirmDelete = async (id) => {
         try {
             await deleteDoc(doc(db, "reservas", id));
             setReservas(reservas.filter((reserva) => reserva.id !== id));
-            mySwal.fire({
+            MySwal.fire({
                title: "¡Borrado!",
                text: "Tu reserva ha sido eliminada.",
                 icon:"success",

@@ -4,7 +4,7 @@ import { db } from "../../firebaseConfig/firebase";
 import { UserContext } from "./UserContext";
 import { Card, Button, Badge, Table } from "react-bootstrap";
 import { useNavigate } from "react-router-dom";
-import { formatPrecio } from "/src/utils/formatters"; 
+import { formatPrecio } from "../../utils/formatters"; 
 
 export const MisPublicaciones = () => {
   const { userData } = useContext(UserContext);

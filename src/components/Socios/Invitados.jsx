@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useContext, useCallback } from 'react';
-import { collection, addDoc, serverTimestamp, query, where, onSnapshot, deleteDoc, doc, updateDoc } from 'firebase/firestore'; 
+import { collection, addDoc, serverTimestamp, query, where, onSnapshot, deleteDoc, doc, updateDoc, setDoc } from 'firebase/firestore'; 
 import { db } from '../../firebaseConfig/firebase'; 
 import { UserContext } from '../Services/UserContext';
 import Swal from 'sweetalert2';
@@ -37,6 +37,19 @@ export const Invitados = () => {
 
     const userId = userData?.uid || userData?.id;
     const bId = userData.barrioId;
+
+    // Sincronizar perfil público seguro para invitacion.html sin exponer 'usuarios'
+    if (userData.idPublico) {
+      setDoc(doc(db, 'linksInvitacion', userData.idPublico), {
+        barrioId: bId,
+        apellido: userData.apellido || '',
+        manzana: userData.manzana || '',
+        lote: userData.lote || '',
+        etiquetas: userData.etiquetas || { distribucion: 'Isla', unidad: 'Lote', bloque: 'Manzana' },
+        numerotelefono: userData.numerotelefono || '',
+        activo: true
+      }, { merge: true }).catch((err) => console.error('Error sincronizando link público:', err));
+    }
 
     const qInv = query(collection(db, 'invitados'), where('registradoPor', '==', userId), where('barrioId', '==', bId));
     const unsubInv = onSnapshot(qInv, (snap) => {
@@ -84,7 +97,7 @@ export const Invitados = () => {
 
   const mostrarQR = async (inv) => {
     try {
-      const url = await QRCode.toDataURL(JSON.stringify({ n: inv.nombre, d: inv.dni, b: userData.barrioId }));
+      const url = await QRCode.toDataURL(inv.id);
       setCurrentQR(inv);
       setQrImageUrl(url);
       setShowQRModal(true);

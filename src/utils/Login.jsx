@@ -1,36 +1,112 @@
-import React, { useState, useEffect, useContext } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from "react-router-dom";
-import { collection, getDocs, query, where, orderBy } from "firebase/firestore";
-// Cambiamos a rutas relativas para evitar errores en el build de Vercel/Vite
-import { db } from "../firebaseConfig/firebase"; 
-import { UserContext } from "../components/Services/UserContext";
+import {
+  signInWithEmailAndPassword,
+  sendPasswordResetEmail,
+  signOut
+} from "firebase/auth";
+import {
+  collection,
+  getDocs,
+  getDoc,
+  doc,
+  query,
+  where,
+  orderBy,
+  setDoc,
+  deleteDoc
+} from "firebase/firestore";
+import { httpsCallable } from "firebase/functions";
+import { db, auth, functions } from "../firebaseConfig/firebase";
 import Swal from "sweetalert2";
 import withReactContent from "sweetalert2-react-content";
 
 const MySwal = withReactContent(Swal);
+const GOD_EMAIL = 'f.defilippi@gmail.com';
+
+const obtenerErrorAuth = (code) => {
+  switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Correo electrónico o contraseña incorrectos.';
+    case 'auth/invalid-email':
+      return 'El formato del correo electrónico no es válido.';
+    case 'auth/user-disabled':
+      return 'Esta cuenta fue deshabilitada por la administración.';
+    case 'auth/too-many-requests':
+      return 'Demasiados intentos fallidos. Espera unos minutos e intenta nuevamente.';
+    case 'auth/network-request-failed':
+      return 'Error de red. Verifica tu conexión a internet.';
+    default:
+      return 'No se pudo iniciar sesión. Verifica tus datos e intenta nuevamente.';
+  }
+};
 
 export const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [barrios, setBarrios] = useState([]);
   const [barrioSeleccionado, setBarrioSeleccionado] = useState('');
-  const { setUserData } = useContext(UserContext);
+  const [enviando, setEnviando] = useState(false);
   const navigate = useNavigate();
 
-  // Carga inicial de barrios
   useEffect(() => {
     const obtenerBarrios = async () => {
       try {
         const q = query(collection(db, "configuracionBarrios"), orderBy("nombre"));
         const snap = await getDocs(q);
-        const lista = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        setBarrios(lista);
+        setBarrios(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
       } catch (error) {
         console.error("Error al obtener barrios:", error);
       }
     };
     obtenerBarrios();
   }, []);
+
+  const obtenerOMigrarPerfil = async (user) => {
+    const userRef = doc(db, "usuarios", user.uid);
+    const snap = await getDoc(userRef);
+    if (snap.exists()) {
+      return snap.data();
+    }
+
+    // Intento de migración vía Cloud Function para cuentas legacy
+    try {
+      const vincular = httpsCallable(functions, 'vincularPerfilLegacy');
+      const res = await vincular();
+      if (res?.data?.ok) {
+        const snapNuevo = await getDoc(userRef);
+        if (snapNuevo.exists()) return snapNuevo.data();
+      }
+    } catch {
+      // Si la Cloud Function aún no está desplegada, seguimos con el fallback GOD
+    }
+
+    if (user.email?.toLowerCase() === GOD_EMAIL) {
+      const q = query(collection(db, "usuarios"), where("email", "==", user.email));
+      const legacySnap = await getDocs(q);
+      if (!legacySnap.empty) {
+        const legacyDoc = legacySnap.docs[0];
+        const legacyData = { ...legacyDoc.data() };
+        delete legacyData.contrasena;
+
+        const nuevoPerfil = {
+          ...legacyData,
+          uid: user.uid,
+          email: user.email,
+          rol: { ...(legacyData.rol || {}), god: true, administrador: true }
+        };
+        await setDoc(userRef, nuevoPerfil);
+        if (legacyDoc.id !== user.uid) {
+          await deleteDoc(doc(db, "usuarios", legacyDoc.id));
+        }
+        return nuevoPerfil;
+      }
+    }
+
+    return null;
+  };
 
   const login = async (e) => {
     e.preventDefault();
@@ -40,78 +116,78 @@ export const Login = () => {
       return;
     }
 
+    setEnviando(true);
     try {
-      const usuariosRef = collection(db, "usuarios");
-      const q = query(usuariosRef, where('email', '==', email));
-      const querySnapshot = await getDocs(q);
+      const credencial = await signInWithEmailAndPassword(auth, email.trim(), password);
+      const perfil = await obtenerOMigrarPerfil(credencial.user);
 
-      if (!querySnapshot.empty) {
-        let encontrado = false;
+      if (!perfil) {
+        await signOut(auth);
+        MySwal.fire(
+          "Perfil incompleto",
+          "Tu cuenta existe en Auth pero no tiene perfil de vecino asignado. Contacta al administrador.",
+          "error"
+        );
+        return;
+      }
 
-        querySnapshot.forEach((docSnap) => {
-          const dataOriginal = docSnap.data();
+      const esGod = perfil.rol?.god === true || credencial.user.email?.toLowerCase() === GOD_EMAIL;
 
-          if (dataOriginal.contrasena === password) {
-            encontrado = true;
+      if (!esGod && perfil.barrioId !== barrioSeleccionado) {
+        await signOut(auth);
+        MySwal.fire("Acceso denegado", "No tenés permisos para acceder a este barrio.", "error");
+        return;
+      }
 
-            // Validación de pertenencia al barrio (excepto si es cuenta 'god')
-            if (!dataOriginal.rol?.god && dataOriginal.barrioId !== barrioSeleccionado) {
-              MySwal.fire("Error", "No tenés permisos para acceder a este barrio", "error");
-              return;
-            }
-
-            // Identificamos qué barrio usará en esta sesión
-            const barrioIdFinal = dataOriginal.rol?.god ? barrioSeleccionado : dataOriginal.barrioId;
-            
-            // Buscamos la configuración de ese barrio en el estado que ya cargamos
-            const infoBarrio = barrios.find(b => b.id === barrioIdFinal);
-            
-            // Si el barrio tiene etiquetas personalizadas las usamos, sino van las por defecto
-            const etiquetas = infoBarrio?.etiquetas || { 
-                distribucion: 'Isla', 
-                unidad: 'Lote', 
-                bloque: 'Manzana' 
-            };
-
-            // Consolidamos el objeto de usuario sumando las etiquetas y el nombre del barrio
-            const userData = {
-              id: docSnap.id,
-              ...dataOriginal,
-              barrioId: barrioIdFinal,
-              nombreBarrio: infoBarrio?.nombre || 'Barrio Desconocido',
-              etiquetas: etiquetas
-            };
-
-            // Actualizamos Context y LocalStorage (Clave única: userData)
-            setUserData(userData);
-            localStorage.setItem('userData', JSON.stringify(userData));
-
-            MySwal.fire({
-              title: 'Ingreso exitoso',
-              text: `Bienvenido, ${userData.nombre}`,
-              icon: 'success',
-              timer: 1500,
-              showConfirmButton: false,
-            }).then(() => {
-              // Redirección por rol
-              if (userData.rol?.seguridad) {
-                navigate('/seguridad');
-              } else {
-                navigate('/novedades');
-              }
-            });
-          }
-        });
-
-        if (!encontrado) {
-          MySwal.fire("Error", "La contraseña es incorrecta", "error");
-        }
+      if (esGod) {
+        localStorage.setItem('godBarrioId', barrioSeleccionado);
       } else {
-        MySwal.fire("Error", "El correo electrónico no está registrado", "error");
+        localStorage.removeItem('godBarrioId');
+      }
+
+      await MySwal.fire({
+        title: 'Ingreso exitoso',
+        text: `Bienvenido, ${perfil.nombre || credencial.user.email}`,
+        icon: 'success',
+        timer: 1300,
+        showConfirmButton: false,
+      });
+
+      if (perfil.rol?.seguridad && !perfil.rol?.administrador && !esGod) {
+        navigate('/seguridad');
+      } else {
+        navigate('/novedades');
       }
     } catch (error) {
       console.error("Login Error:", error);
-      MySwal.fire("Error", "Hubo un problema de conexión con la base de datos", "error");
+      MySwal.fire("Error", obtenerErrorAuth(error.code), "error");
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  const recuperarContrasena = async () => {
+    const { value: correo } = await MySwal.fire({
+      title: 'Recuperar contraseña',
+      input: 'email',
+      inputLabel: 'Ingresa el correo con el que te registraste',
+      inputValue: email,
+      inputPlaceholder: 'ejemplo@correo.com',
+      showCancelButton: true,
+      confirmButtonText: 'Enviar enlace',
+      cancelButtonText: 'Cancelar',
+    });
+
+    if (!correo) return;
+    try {
+      await sendPasswordResetEmail(auth, correo.trim());
+      MySwal.fire(
+        'Correo enviado',
+        'Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.',
+        'success'
+      );
+    } catch (error) {
+      MySwal.fire('Error', obtenerErrorAuth(error.code), 'error');
     }
   };
 
@@ -166,8 +242,8 @@ export const Login = () => {
           <form onSubmit={login} className="text-start">
             <div className="mb-3">
               <label className="form-label fw-bold small text-muted">BARRIO O COMUNIDAD</label>
-              <select 
-                className="form-select no-outline" 
+              <select
+                className="form-select no-outline"
                 value={barrioSeleccionado}
                 onChange={(e) => setBarrioSeleccionado(e.target.value)}
                 required
@@ -181,9 +257,9 @@ export const Login = () => {
 
             <div className="mb-3">
               <label className="form-label fw-bold small text-muted">CORREO ELECTRÓNICO</label>
-              <input 
-                className='form-control no-outline' 
-                type="email" 
+              <input
+                className='form-control no-outline'
+                type="email"
                 placeholder="ejemplo@correo.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -191,10 +267,10 @@ export const Login = () => {
               />
             </div>
 
-            <div className="mb-4">
+            <div className="mb-3">
               <label className="form-label fw-bold small text-muted">CONTRASEÑA</label>
-              <input 
-                className='form-control no-outline' 
+              <input
+                className='form-control no-outline'
                 type="password"
                 placeholder="********"
                 value={password}
@@ -203,9 +279,23 @@ export const Login = () => {
               />
             </div>
 
+            <div className="text-end mb-3">
+              <button
+                type="button"
+                className="btn btn-link p-0 text-decoration-none small"
+                onClick={recuperarContrasena}
+              >
+                ¿Olvidaste tu contraseña?
+              </button>
+            </div>
+
             <div className="d-grid gap-2">
-              <button type="submit" className="btn btn-primary btn-ingresar text-white shadow-sm">
-                INGRESAR AL SISTEMA
+              <button
+                type="submit"
+                disabled={enviando}
+                className="btn btn-primary btn-ingresar text-white shadow-sm"
+              >
+                {enviando ? 'INGRESANDO...' : 'INGRESAR AL SISTEMA'}
               </button>
               <Link to="/socios/create" className="btn btn-link text-muted text-decoration-none small mt-2">
                 ¿Sos nuevo? Registrate acá

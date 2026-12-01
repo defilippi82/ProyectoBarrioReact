@@ -1,0 +1,169 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ─── Helpers ──────────────────────────────────────────────────────────────
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function myProfile() {
+      return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+    }
+
+    function isGod() {
+      return isAuthenticated() && (
+        request.auth.token.email == 'f.defilippi@gmail.com' ||
+        (exists(/databases/$(database)/documents/usuarios/$(request.auth.uid)) && myProfile().rol.god == true)
+      );
+    }
+
+    function myBarrio() {
+      return myProfile().barrioId;
+    }
+
+    function isSameBarrio(barrioId) {
+      return isAuthenticated() && myBarrio() == barrioId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (myProfile().rol.administrador == true || isGod());
+    }
+
+    function isGuardia() {
+      return isAuthenticated() && (myProfile().rol.seguridad == true || isAdmin());
+    }
+
+    // ─── configuracionBarrios ─────────────────────────────────────────────────
+    // Lectura pública (necesaria para el selector de barrio en Login/Registro)
+    match /configuracionBarrios/{barrioId} {
+      allow read: if true;
+      allow write: if isGod();
+    }
+
+    // ─── usuarios ─────────────────────────────────────────────────────────────
+    match /usuarios/{userId} {
+      allow read: if isAuthenticated() && (
+        request.auth.uid == userId ||
+        isSameBarrio(resource.data.barrioId) ||
+        isGod()
+      );
+      allow create: if isAuthenticated(); // registro de nuevo socio
+      allow update: if isAuthenticated() && (
+        request.auth.uid == userId ||
+        isAdmin() ||
+        isGod()
+      );
+      allow delete: if isAdmin() || isGod();
+    }
+
+    // ─── linksInvitacion ──────────────────────────────────────────────────────
+    // Contiene solo campos públicos seguros para invitacion.html
+    match /linksInvitacion/{idPublico} {
+      allow read: if true;         // público — no contiene datos sensibles
+      allow write: if isAuthenticated();
+    }
+
+    // ─── invitados ────────────────────────────────────────────────────────────
+    // Lectura: mismo barrio o guardia/admin/god
+    // Creación: auth (incluye anonymous para invitacion.html)
+    match /invitados/{id} {
+      allow read: if isAuthenticated() && (
+        isSameBarrio(resource.data.barrioId) || isGuardia() || isGod()
+      );
+      allow create: if request.auth != null; // anonymous también
+      allow update, delete: if isAuthenticated() && (
+        isSameBarrio(resource.data.barrioId) || isGuardia() || isGod()
+      );
+    }
+
+    // ─── mensajes ─────────────────────────────────────────────────────────────
+    match /mensajes/{id} {
+      allow read: if isAuthenticated() && (
+        isSameBarrio(resource.data.barrioId) || isGod()
+      );
+      allow create: if isAuthenticated() &&
+        request.resource.data.barrioId == myBarrio();
+      allow update, delete: if isAuthenticated() && (
+        isSameBarrio(resource.data.barrioId) || isGod()
+      );
+    }
+
+    // ─── campanas ─────────────────────────────────────────────────────────────
+    match /campanas/{id} {
+      allow read: if isAuthenticated() && (
+        isSameBarrio(resource.data.barrioId) || isGod()
+      );
+      allow write: if isAdmin() || isGod();
+    }
+
+    // ─── reservas ─────────────────────────────────────────────────────────────
+    match /reservas/{id} {
+      allow read: if isAuthenticated() && (
+        isSameBarrio(resource.data.barrioId) || isGod()
+      );
+      allow create: if isAuthenticated() &&
+        request.resource.data.barrioId == myBarrio();
+      allow update, delete: if isAdmin() || isGod();
+    }
+
+    // ─── novedades ────────────────────────────────────────────────────────────
+    match /novedades/{id} {
+      allow read: if isAuthenticated() && (
+        isSameBarrio(resource.data.barrioId) || isGod()
+      );
+      allow create: if isAuthenticated() &&
+        request.resource.data.barrioId == myBarrio();
+      allow update, delete: if isAuthenticated() && (
+        isSameBarrio(resource.data.barrioId) || isGod()
+      );
+    }
+
+    // ─── alquileres ───────────────────────────────────────────────────────────
+    match /alquileres/{id} {
+      allow read: if isAuthenticated() && (
+        isSameBarrio(resource.data.barrioId) || isGod()
+      );
+      allow create: if isAuthenticated() &&
+        request.resource.data.barrioId == myBarrio();
+      allow update, delete: if isAuthenticated() && (
+        request.auth.uid == resource.data.uid ||
+        isAdmin() || isGod()
+      );
+    }
+
+    // ─── telefonosUtiles, unidades, categoriasTelf, listasInvitados ──────────
+    match /telefonosUtiles/{id} {
+      allow read: if isAuthenticated() && (
+        isSameBarrio(resource.data.barrioId) || isGod()
+      );
+      allow write: if isAdmin() || isGod();
+    }
+
+    match /unidades/{id} {
+      allow read: if isAuthenticated() && (
+        isSameBarrio(resource.data.barrioId) || isGod()
+      );
+      allow write: if isAdmin() || isGod();
+    }
+
+    match /categoriasTelf/{id} {
+      allow read: if isAuthenticated() && (
+        isSameBarrio(resource.data.barrioId) || isGod()
+      );
+      allow write: if isAdmin() || isGod();
+    }
+
+    match /listasInvitados/{id} {
+      allow read: if isAuthenticated() && (
+        isSameBarrio(resource.data.barrioId) || isGuardia() || isGod()
+      );
+      allow create: if isAuthenticated() &&
+        request.resource.data.barrioId == myBarrio();
+      allow update, delete: if isAuthenticated() && (
+        isSameBarrio(resource.data.barrioId) || isGuardia() || isGod()
+      );
+    }
+  }
+}

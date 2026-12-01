@@ -23,7 +23,7 @@ export const EditarSocio = () => {
         nombre: "",
         apellido: "",
         email: "",
-        contrasena: "",
+        // contrasena eliminada — Firebase Auth maneja la autenticación
         administrador: "",
         manzana: "",
         lote: "",
@@ -90,9 +90,10 @@ export const EditarSocio = () => {
     const editarSubmit = async (e) => {
         e.preventDefault();
         try {
-            // Aseguramos que la isla se guarde como número antes de enviar a Firestore
+        const { ...socioData } = socio;
+            delete socioData.contrasena; // nunca persistir contraseña en Firestore
             const datosParaActualizar = {
-                ...socio,
+                ...socioData,
                 isla: Number(socio.isla)
             };
 
@@ -215,21 +216,15 @@ export const EditarSocio = () => {
                     </Col>
                 </Row>
 
-                <h5 className="mb-3 mt-4 border-bottom pb-2 text-primary">Seguridad y Acceso</h5>
+                <h5 className="mb-3 mt-4 border-bottom pb-2 text-primary">Acceso y Rol</h5>
                 <Row>
-                    <Col md={4} className="mb-3">
-                        <div className="form">
-                            <input type="text" className="form-control" id="contrasena" name="contrasena" value={socio.contrasena} onChange={actualizarSocio} required />
-                            <label htmlFor="contrasena">Contraseña</label>
-                        </div>
-                    </Col>
-                    <Col md={4} className="mb-3">
+                    <Col md={6} className="mb-3">
                         <div className="form">
                             <input type="text" className="form-control" id="idPublico" name="idPublico" value={socio.idPublico} onChange={actualizarSocio} required />
                             <label htmlFor="idPublico">ID Público (QR)</label>
                         </div>
                     </Col>
-                    <Col md={4} className="mb-3">
+                    <Col md={6} className="mb-3">
                         <RolSelect />
                     </Col>
                 </Row>

@@ -3,12 +3,10 @@ import { Button, Container, Row, Col, Card, Spinner, Alert, Modal, Table } from 
 import { FaExclamationTriangle, FaBell, FaPhoneAlt, FaMapMarkerAlt, FaHistory } from 'react-icons/fa';
 import { getFirestore, collection, getDocs, query, where, addDoc, serverTimestamp, orderBy, limit, onSnapshot } from 'firebase/firestore';
 import { UserContext } from "../Services/UserContext";
-import { obtenerTokenFCM } from '../../firebaseConfig/firebase';
-import { getMessaging, onMessage } from 'firebase/messaging';
+import { obtenerTokenFCM, messagingReady } from '../../firebaseConfig/firebase';
+import { onMessage } from 'firebase/messaging';
 import { useMediaQuery } from 'react-responsive';
 import Swal from 'sweetalert2';
-
-const messaging = getMessaging();
 
 export const Panico = () => {
   const { userData } = useContext(UserContext);
@@ -53,9 +51,13 @@ export const Panico = () => {
 
     obtenerTokenFCM().catch(console.error);
     
-    const unsubscribeFCM = onMessage(messaging, payload => {
-      playAlertSound('mensaje');
-      Swal.fire('Notificación', payload.notification.body, 'info');
+    let unsubscribeFCM = null;
+    messagingReady.then((msgInstance) => {
+      if (!msgInstance) return;
+      unsubscribeFCM = onMessage(msgInstance, payload => {
+        playAlertSound('mensaje');
+        Swal.fire('Notificación', payload.notification?.body || '', 'info');
+      });
     });
 
     return () => {

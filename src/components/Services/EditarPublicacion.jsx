@@ -2,7 +2,7 @@ import React, { useEffect, useState, useContext } from "react";
 import { Form, Button, Card, Row, Col, Badge, Spinner, InputGroup } from "react-bootstrap";
 import { useParams, useNavigate } from "react-router-dom";
 import { doc, getDoc, updateDoc, deleteDoc } from "firebase/firestore";
-import { db } from "/src/firebaseConfig/firebase";
+import { db } from "../../firebaseConfig/firebase";
 import { UserContext } from "./UserContext";
 
 export const EditarPublicacion = () => {

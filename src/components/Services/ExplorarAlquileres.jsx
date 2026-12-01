@@ -3,7 +3,7 @@ import { Card, Row, Col, Button, Badge, Carousel, Spinner } from "react-bootstra
 import { collection, getDocs, query, where } from "firebase/firestore";
 import { db } from "../../firebaseConfig/firebase";
 import { UserContext } from "../Services/UserContext"; // 2. Importamos el Contexto
-import { formatPrecio, getOptimizedImage } from "/src/utils/formatters";
+import { formatPrecio, getOptimizedImage } from "../../utils/formatters";
 import "../Socios/alquileres.css";
 
 export const ExplorarAlquileres = () => {
