@@ -32,7 +32,13 @@ export const Footer = () => {
             className="text-light text-decoration-underline"
           >
             info@portalbarrios.com.ar
-          </a>
+          </a> || <a
+            href="https://www.instagram.com/portal.barrios/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-light text-decoration-underline"
+          >
+            <FaInstagram className="me-1" /> 
         </p>
         <Link to="/privacidad" className="privacidad-link text-light small text-decoration-underline">
           Política de Privacidad
