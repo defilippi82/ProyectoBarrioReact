@@ -205,7 +205,7 @@ export const Login = () => {
         .login-card {
           background: rgba(255, 255, 255, 0.95);
           border-radius: 15px;
-          padding: 20x;
+          padding: 20px;
           width: 100%;
           max-width: 450px;
           box-shadow: 0 10px 25px rgba(0,0,0,0.3);
