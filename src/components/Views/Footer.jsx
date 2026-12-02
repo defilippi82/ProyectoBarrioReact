@@ -23,6 +23,17 @@ export const Footer = () => {
         <p className="small opacity-75 mb-1">
           © {year} Portal-Barrios · Todos los derechos reservados
         </p>
+        <p className="small opacity-75 mb-2">
+          Desarrollado por{' '}
+          <a
+            href="https://www.linkedin.com/in/defilippi/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-light text-decoration-underline"
+          >
+            Federico H. De Filippi
+          </a>
+        </p>
         <Link to="/privacidad" className="privacidad-link text-light small text-decoration-underline">
           Política de Privacidad
         </Link>
