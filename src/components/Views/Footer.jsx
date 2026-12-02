@@ -1,6 +1,7 @@
 import React, { useContext } from 'react';
 import { Link } from 'react-router-dom';
 import { UserContext } from '../Services/UserContext';
+import { FaInstagram } from 'react-icons/fa';
 
 export const Footer = () => {
   const { barrioConfig } = useContext(UserContext);
