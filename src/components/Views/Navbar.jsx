@@ -131,7 +131,7 @@ export const NavbarComponent = ({ startTutorial }) => {
                 )}
 
                 {(barrioConfig?.isSeguridad || isGod) && (
-                  <NavItem to="/panico" icon={faBullhorn} text="Alertas" className="text-warning fw-bold" />
+                  <NavItem to="/panico" icon={faBullhorn} text="Alertas" className="text-warning bg-warning fw-bold" />
                 )}
 
                 {(barrioConfig?.isAdminPack || isGod) && (rol.administrador || isGod) && (
