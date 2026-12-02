@@ -148,7 +148,7 @@ export const Novedades = () => {
     });
 
     return (
-        <Container className="py-2 mt-4 board-container">
+        <Container className="py-2 mt-2 board-container">
             {campanasActivas.map(c => (
                 <div key={c.id} className="modern-announcement shadow-sm mb-3">
                     <div className="announcement-icon"><FaBullhorn /> Alerta de Administración</div>
