@@ -24,14 +24,14 @@ export const Footer = () => {
           © {year} Portal-Barrios · Todos los derechos reservados
         </p>
         <p className="small opacity-75 mb-2">
-          Desarrollado por{' '}
-          <a
-            href="https://www.linkedin.com/in/defilippi/"
+          Contacto:{' '}
+            <a
+            href="mailto:info@portalbarrios.com.ar"
             target="_blank"
             rel="noopener noreferrer"
             className="text-light text-decoration-underline"
           >
-            Federico H. De Filippi
+            info@portalbarrios.com.ar
           </a>
         </p>
         <Link to="/privacidad" className="privacidad-link text-light small text-decoration-underline">
