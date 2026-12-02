@@ -38,7 +38,7 @@ export const Footer = () => {
             rel="noopener noreferrer"
             className="text-light text-decoration-underline"
           >
-            <FaInstagram className="me-1" /> 
+            <FaInstagram className="me-1" /> </a>
         </p>
         <Link to="/privacidad" className="privacidad-link text-light small text-decoration-underline">
           Política de Privacidad
