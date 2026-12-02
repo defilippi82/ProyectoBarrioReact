@@ -1,7 +1,9 @@
 
-import React, { useEffect, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
+import { UserContext } from '../Services/UserContext';
 
 const INA_BASE = "https://alerta.ina.gob.ar/pub/datos";
+
 
 // Estaciones a consultar en paralelo
 const ESTACION_PRINCIPAL = {
@@ -305,6 +307,7 @@ async function consultarEstacion(estacion) {
 // --------------------------------------------------
 
 export const RiverNavbarBanner = () => {
+  const { barrioConfig } = useContext(UserContext);
   const [lecturaEscobar, setLecturaEscobar] = useState(null);
   const [lecturaDique, setLecturaDique] = useState(null);
   const [horaConsulta, setHoraConsulta] = useState(null);
@@ -400,7 +403,7 @@ export const RiverNavbarBanner = () => {
       }}
     >
       <div style={{ fontWeight: 700, whiteSpace: "nowrap" }}>
-        🌊 Altura Ríos|| CUBE
+        🌊 Altura Ríos|| <span className="text-truncate">{barrioConfig?.nombre || 'Portal-Barrios'}</span>
       </div>
 
       {/* ESTACIÓN 1: ESCOBAR */}
