@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { getAuth, createUserWithEmailAndPassword } from 'firebase/auth';
-import { collection, doc, getDoc, updateDoc, setDoc, increment, getDocs, query, orderBy } from 'firebase/firestore';
+import { collection, doc, getDoc, setDoc, increment, getDocs, query, orderBy } from 'firebase/firestore';
 import { db } from '../../firebaseConfig/firebase';
 import { Form, Button, Row, Col, Card, Container } from 'react-bootstrap';
 import { useNavigate } from 'react-router-dom';
@@ -13,32 +13,29 @@ const MySwal = withReactContent(Swal);
 export const RegistrarSocio = () => {
   const navigate = useNavigate();
   const auth = getAuth();
-  
-  // ESTADOS PARA BARRIOS
+
   const [barrios, setBarrios] = useState([]);
   const [barrioSeleccionado, setBarrioSeleccionado] = useState('');
+  const [enviando, setEnviando] = useState(false);
 
-  // ESTADO PARA ETIQUETAS DINÁMICAS (Por defecto)
   const [etiquetas, setEtiquetas] = useState({
     distribucion: 'Isla',
     unidad: 'Lote',
     bloque: 'Manzana'
   });
 
-  // Estados del Formulario
   const [nombre, setNombre] = useState('');
   const [apellido, setApellido] = useState('');
   const [email, setEmail] = useState('');
   const [manzana, setManzana] = useState('');
-  const [lote, setLote] = useState(''); // Ahora es tratado como texto en el input
-  const [isla, setIsla] = useState(''); // Se mantiene como número
+  const [lote, setLote] = useState('');
+  const [isla, setIsla] = useState('');
   const [tel, setTel] = useState('');
   const [codPais, setCodPais] = useState('+54');
   const [contrasena, setContrasena] = useState('');
   const [repetirContrasena, setRepetirContrasena] = useState('');
   const [rolSeleccionado, setRolSeleccionado] = useState('propietario');
 
-  // Cargar barrios disponibles al iniciar
   useEffect(() => {
     const obtenerBarrios = async () => {
       try {
@@ -52,7 +49,6 @@ export const RegistrarSocio = () => {
     obtenerBarrios();
   }, []);
 
-  // Función para manejar el cambio de barrio y actualizar las etiquetas
   const handleBarrioChange = (e) => {
     const id = e.target.value;
     setBarrioSeleccionado(id);
@@ -66,7 +62,6 @@ export const RegistrarSocio = () => {
         bloque:       barrioEncontrado.etiquetas.bloque       || 'Manzana'
       });
     } else {
-      // Valores por defecto
       setEtiquetas({ distribucion: 'Isla', unidad: 'Lote', bloque: 'Manzana' });
     }
   };
@@ -89,24 +84,22 @@ export const RegistrarSocio = () => {
       return MySwal.fire('Error', 'Las contraseñas no coinciden', 'error');
     }
 
+    setEnviando(true);
     try {
-      // 1. VALIDACIÓN DE CUPO DINÁMICA
       const barrioRef = doc(db, "configuracionBarrios", barrioSeleccionado);
       const barrioSnap = await getDoc(barrioRef);
       const config = barrioSnap.data();
 
-      if (config.usuariosActuales >= config.limiteUsuarios) {
+      if (typeof config?.limiteUsuarios === 'number' && (config.usuariosActuales || 0) >= config.limiteUsuarios) {
+        setEnviando(false);
         return MySwal.fire('Cupo Alcanzado', `El barrio ${config.nombre} no tiene más cupos disponibles.`, 'warning');
       }
 
-      // 2. CREACIÓN EN AUTH
       const { user } = await createUserWithEmailAndPassword(auth, email, contrasena);
-      
+
       const idPublico = `${nombre.trim()}-${manzana.trim()}-${lote.trim()}`.toLowerCase().replace(/\s+/g, '-');
       const numeroCompleto = `${codPais}${tel}`;
 
-      // 3. GUARDADO EN FIRESTORE
-      // Se guarda como isla y lote en la BD, sin importar cómo se llamó visualmente
       await setDoc(doc(db, "usuarios", user.uid), {
         uid: user.uid,
         nombre,
@@ -114,21 +107,23 @@ export const RegistrarSocio = () => {
         email,
         manzana,
         lote,
-        isla: Number(isla),
+        isla: isla ? Number(isla) : null,
         rol: rolesMap[rolSeleccionado],
-        // contrasena eliminada — Firebase Auth maneja la autenticación
         numerotelefono: numeroCompleto,
         idPublico,
         barrioId: barrioSeleccionado,
         createdAt: new Date()
       });
 
-      // 4. INCREMENTO DEL CONTADOR
-      await updateDoc(barrioRef, { usuariosActuales: increment(1) });
+      await setDoc(
+        barrioRef,
+        { usuariosActuales: increment(1) },
+        { merge: true }
+      );
 
       MySwal.fire('¡Éxito!', 'Socio registrado correctamente', 'success').then(() => navigate('/login'));
-
     } catch (error) {
+      setEnviando(false);
       MySwal.fire('Error', error.message, 'error');
     }
   };
@@ -145,14 +140,14 @@ export const RegistrarSocio = () => {
             </Card.Header>
             <Card.Body className="p-4 p-md-5">
               <Form onSubmit={crearSocio}>
-                
+
                 <h5 className="text-primary mb-3 border-bottom pb-2">Asignación de Barrio</h5>
                 <Row>
                   <Col md={12} className="mb-4">
                     <Form.Floating>
-                      <Form.Select 
-                        value={barrioSeleccionado} 
-                        onChange={handleBarrioChange} // Usamos la nueva función
+                      <Form.Select
+                        value={barrioSeleccionado}
+                        onChange={handleBarrioChange}
                         required
                       >
                         <option value="">Seleccione el barrio donde vive...</option>
@@ -198,14 +193,12 @@ export const RegistrarSocio = () => {
                   </Col>
                   <Col md={4} className="mb-3">
                     <Form.Floating>
-                      {/* Lote ahora es tipo "text" para admitir strings */}
                       <Form.Control type="text" placeholder={etiquetas.unidad} value={lote} onChange={(e) => setLote(e.target.value)} required />
                       <label>{etiquetas.unidad}</label>
                     </Form.Floating>
                   </Col>
                   <Col md={4} className="mb-3">
                     <Form.Floating>
-                      {/* Isla se mantiene como tipo "number" */}
                       <Form.Control type="number" placeholder={etiquetas.distribucion} value={isla} onChange={(e) => setIsla(e.target.value)} required />
                       <label>{etiquetas.distribucion}</label>
                     </Form.Floating>
@@ -237,24 +230,24 @@ export const RegistrarSocio = () => {
                 <Row>
                   <Col md={12} className="mb-4">
                     <div className="d-flex gap-5 mt-2 justify-content-center p-3 border rounded bg-light">
-                        <Form.Check
-                            type="radio"
-                            label="Propietario"
-                            name="rolOptions"
-                            id="role-propietario"
-                            checked={rolSeleccionado === 'propietario'}
-                            onChange={() => setRolSeleccionado('propietario')}
-                            className="fw-bold text-dark custom-radio"
-                        />
-                        <Form.Check
-                            type="radio"
-                            label="Inquilino"
-                            name="rolOptions"
-                            id="role-inquilino"
-                            checked={rolSeleccionado === 'inquilino'}
-                            onChange={() => setRolSeleccionado('inquilino')}
-                            className="fw-bold text-dark custom-radio"
-                        />
+                      <Form.Check
+                        type="radio"
+                        label="Propietario"
+                        name="rolOptions"
+                        id="role-propietario"
+                        checked={rolSeleccionado === 'propietario'}
+                        onChange={() => setRolSeleccionado('propietario')}
+                        className="fw-bold text-dark custom-radio"
+                      />
+                      <Form.Check
+                        type="radio"
+                        label="Inquilino"
+                        name="rolOptions"
+                        id="role-inquilino"
+                        checked={rolSeleccionado === 'inquilino'}
+                        onChange={() => setRolSeleccionado('inquilino')}
+                        className="fw-bold text-dark custom-radio"
+                      />
                     </div>
                   </Col>
                 </Row>
@@ -276,14 +269,15 @@ export const RegistrarSocio = () => {
 
                 <Row className="mt-4">
                   <Col xs={12} className="d-flex justify-content-center">
-                    <Button 
-                      type="submit" 
-                      variant="primary" 
-                      size="lg" 
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="lg"
+                      disabled={enviando}
                       className="text-nowrap px-5 shadow-sm fw-bold"
                       style={{ minWidth: '250px' }}
                     >
-                      REGISTRAR SOCIO
+                      {enviando ? 'REGISTRANDO...' : 'REGISTRAR SOCIO'}
                     </Button>
                   </Col>
                 </Row>
